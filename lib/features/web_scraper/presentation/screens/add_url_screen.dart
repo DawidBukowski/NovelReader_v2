@@ -1,6 +1,8 @@
 // lib/features/web_scraper/presentation/screens/add_url_screen.dart
 // =============================================================================
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -29,6 +31,12 @@ class _AddUrlScreenState extends ConsumerState<AddUrlScreen> {
 
   String _friendlyError(Object e) {
     final msg = e.toString();
+    if (e is ArgumentError) {
+      return 'Please enter a valid public HTTP or HTTPS URL.';
+    }
+    if (e is TimeoutException) {
+      return 'Fetching the page took too long. Please try again.';
+    }
     if (msg.contains('JavaScript') || msg.contains('block bots')) {
       return 'Could not fetch content. This page may require JavaScript or block automated access.';
     }
@@ -37,6 +45,12 @@ class _AddUrlScreenState extends ConsumerState<AddUrlScreen> {
     }
     if (msg.contains('empty')) {
       return 'The page returned no content.';
+    }
+    if (msg.contains('Too many redirects')) {
+      return 'The page redirected too many times and could not be fetched.';
+    }
+    if (msg.contains('URL did not return HTML content')) {
+      return 'The URL did not return an HTML page.';
     }
     return 'Failed to fetch and save the article. Please try a different URL.';
   }
