@@ -27,19 +27,20 @@ class WebViewFetcher {
         useOnNavigationResponse: true,
       ),
       shouldOverrideUrlLoading: (controller, navigationAction) async {
+        final isMainFrame = navigationAction.isForMainFrame;
         final target = navigationAction.request.url;
         if (target != null) {
           try {
             HtmlFetcher.validateUrl(target.toString());
             return NavigationActionPolicy.ALLOW;
           } on ArgumentError {
-            if (!completer.isCompleted) {
+            if (isMainFrame && !completer.isCompleted) {
               completer.completeError(
                 ArgumentError('WebView navigation target is not allowed.'),
               );
             }
           }
-        } else if (!completer.isCompleted) {
+        } else if (isMainFrame && !completer.isCompleted) {
           completer.completeError(
             ArgumentError('WebView navigation target is missing.'),
           );
