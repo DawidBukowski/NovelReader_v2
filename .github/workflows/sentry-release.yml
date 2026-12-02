@@ -30,11 +30,13 @@ jobs:
         run: flutter test
 
       - name: Build Android release APK
+        env:
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
         run: |
           flutter build apk --release \
             --split-debug-info=build/app/outputs/symbols \
             --obfuscate \
-            --dart-define=SENTRY_DSN=${{ secrets.SENTRY_DSN }} \
+            --dart-define=SENTRY_DSN="$SENTRY_DSN" \
             --dart-define=SENTRY_ENVIRONMENT=production
 
       - name: Upload Sentry debug symbols and create release
