@@ -102,6 +102,7 @@ flutter:
 # SENTRY DEBUG SYMBOLS CONFIG
 # ─────────────────────────────────────────────────────────────
 sentry:
+  url: https://de.sentry.io/
   project: open-reader
   org: dawidbukowski
   upload_debug_symbols: true
