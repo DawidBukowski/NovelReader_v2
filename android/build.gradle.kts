@@ -31,4 +31,13 @@ subprojects {
             }
         }
     }
+    project.afterEvaluate {
+        if (project.plugins.hasPlugin("com.android.library")) {
+            project.extensions.configure<com.android.build.gradle.LibraryExtension> {
+                if ((compileSdk ?: 0) < 34) {
+                    compileSdk = 34
+                }
+            }
+        }
+    }
 }
