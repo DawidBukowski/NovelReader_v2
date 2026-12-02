@@ -16,6 +16,12 @@ jobs:
           # Full git history lets sentry_dart_plugin link commits to the release.
           fetch-depth: 0
 
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
