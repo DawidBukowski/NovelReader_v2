@@ -31,7 +31,7 @@ subprojects {
             }
         }
     }
-    val ensureMinCompileSdk = Action<Project> { subproject ->
+    fun ensureMinCompileSdk(subproject: Project) {
         if (subproject.plugins.hasPlugin("com.android.library")) {
             subproject.extensions.configure<com.android.build.gradle.LibraryExtension> {
                 if ((compileSdk ?: 0) < 34) {
@@ -41,8 +41,10 @@ subprojects {
         }
     }
     if (project.state.executed) {
-        ensureMinCompileSdk.execute(project)
+        ensureMinCompileSdk(project)
     } else {
-        project.afterEvaluate(ensureMinCompileSdk)
+        project.afterEvaluate {
+            ensureMinCompileSdk(this)
+        }
     }
 }
