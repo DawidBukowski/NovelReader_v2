@@ -13,6 +13,7 @@ class WebViewFetcher {
 
   Future<String> fetch(String url) async {
     final validatedUrl = HtmlFetcher.validateUrl(url);
+    await HtmlFetcher.validatePublicHost(validatedUrl.host);
     final completer = Completer<String>();
     HeadlessInAppWebView? webView;
 
@@ -31,13 +32,12 @@ class WebViewFetcher {
         final target = navigationAction.request.url;
         if (target != null) {
           try {
-            HtmlFetcher.validateUrl(target.toString());
+            final validatedTarget = HtmlFetcher.validateUrl(target.toString());
+            await HtmlFetcher.validatePublicHost(validatedTarget.host);
             return NavigationActionPolicy.ALLOW;
-          } on ArgumentError {
+          } catch (error) {
             if (isMainFrame && !completer.isCompleted) {
-              completer.completeError(
-                ArgumentError('WebView navigation target is not allowed.'),
-              );
+              completer.completeError(error);
             }
           }
         } else if (isMainFrame && !completer.isCompleted) {
@@ -54,13 +54,12 @@ class WebViewFetcher {
         final target = navigationResponse.response?.url;
         if (target != null) {
           try {
-            HtmlFetcher.validateUrl(target.toString());
+            final validatedTarget = HtmlFetcher.validateUrl(target.toString());
+            await HtmlFetcher.validatePublicHost(validatedTarget.host);
             return NavigationResponseAction.ALLOW;
-          } on ArgumentError {
+          } catch (error) {
             if (!completer.isCompleted) {
-              completer.completeError(
-                ArgumentError('WebView navigation target is not allowed.'),
-              );
+              completer.completeError(error);
             }
           }
         } else if (!completer.isCompleted) {

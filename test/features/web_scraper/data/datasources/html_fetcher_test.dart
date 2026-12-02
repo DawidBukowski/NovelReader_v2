@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -19,6 +22,7 @@ void main() {
 
     final result = await HtmlFetcher(
       client: client,
+      lookupHost: _publicLookup,
     ).fetch('  https://example.com/article  ');
 
     expect(result, '<html><body>Article content</body></html>');
@@ -81,6 +85,11 @@ void main() {
         'http://2130706433',
         'http://0x7f.0.0.1',
         'http://[fe80::1%25eth0]',
+        'http://192.0.2.1',
+        'http://198.18.0.1',
+        'http://203.0.113.1',
+        'http://224.0.0.1',
+        'http://255.255.255.255',
       ]) {
         expect(() => HtmlFetcher.validateUrl(url), throwsArgumentError);
       }
@@ -102,6 +111,31 @@ void main() {
         HtmlFetcher().fetch('not a URL'),
         throwsArgumentError,
       );
+    });
+
+    test('rejects hostnames that resolve to any non-public address', () async {
+      var requests = 0;
+      final client = MockClient((_) async {
+        requests++;
+        return http.Response(
+          '<html>Should not be requested</html>',
+          200,
+          headers: {'content-type': 'text/html'},
+        );
+      });
+      addTearDown(client.close);
+
+      await expectLater(
+        HtmlFetcher(
+          client: client,
+          lookupHost: (_) async => [
+            InternetAddress.tryParse('93.184.216.34')!,
+            InternetAddress.tryParse('127.0.0.1')!,
+          ],
+        ).fetch('https://example.com/article'),
+        throwsArgumentError,
+      );
+      expect(requests, 0);
     });
 
     test(
@@ -127,7 +161,36 @@ void main() {
       addTearDown(client.close);
 
       await expectLater(
-        HtmlFetcher(client: client).fetch('https://example.com/article'),
+        HtmlFetcher(
+          client: client,
+          lookupHost: _publicLookup,
+        ).fetch('https://example.com/article'),
+        throwsArgumentError,
+      );
+      expect(requests, 1);
+    });
+
+    test('rechecks DNS results for redirect hosts', () async {
+      var requests = 0;
+      final client = MockClient((_) async {
+        requests++;
+        return http.Response(
+          '',
+          302,
+          headers: {'location': 'http://internal.example/'},
+        );
+      });
+      addTearDown(client.close);
+
+      await expectLater(
+        HtmlFetcher(
+          client: client,
+          lookupHost: (host) async => [
+            InternetAddress.tryParse(
+              host == 'example.com' ? '93.184.216.34' : '10.0.0.1',
+            )!,
+          ],
+        ).fetch('https://example.com/article'),
         throwsArgumentError,
       );
       expect(requests, 1);
@@ -147,7 +210,10 @@ void main() {
         addTearDown(client.close);
 
         await expectLater(
-          HtmlFetcher(client: client).fetch('https://example.com/article'),
+          HtmlFetcher(
+            client: client,
+            lookupHost: _publicLookup,
+          ).fetch('https://example.com/article'),
           throwsA(
             isA<Exception>().having(
               (error) => error.toString(),
@@ -170,7 +236,10 @@ void main() {
       addTearDown(client.close);
 
       await expectLater(
-        HtmlFetcher(client: client).fetch('https://example.com/article'),
+        HtmlFetcher(
+          client: client,
+          lookupHost: _publicLookup,
+        ).fetch('https://example.com/article'),
         throwsA(
           isA<Exception>().having(
             (error) => error.toString(),
@@ -180,5 +249,154 @@ void main() {
         ),
       );
     });
+
+    test('follows a successful redirect with a relative location', () async {
+      final requests = <Uri>[];
+      final client = MockClient((request) async {
+        requests.add(request.url);
+        if (request.url.path == '/article') {
+          return http.Response(
+            '',
+            301,
+            headers: {'location': '/final'},
+          );
+        }
+        return http.Response(
+          '<html><body>Article content</body></html>',
+          200,
+          headers: {'content-type': 'text/html'},
+        );
+      });
+      addTearDown(client.close);
+
+      final result = await HtmlFetcher(
+        client: client,
+        lookupHost: _publicLookup,
+      ).fetch('https://example.com/article');
+
+      expect(result, '<html><body>Article content</body></html>');
+      expect(requests, [
+        Uri.parse('https://example.com/article'),
+        Uri.parse('https://example.com/final'),
+      ]);
+    });
+
+    test('throws after the redirect limit is exceeded', () async {
+      var requests = 0;
+      final client = MockClient((_) async {
+        requests++;
+        return http.Response(
+          '',
+          302,
+          headers: {'location': '/redirect-$requests'},
+        );
+      });
+      addTearDown(client.close);
+
+      await expectLater(
+        HtmlFetcher(
+          client: client,
+          lookupHost: _publicLookup,
+        ).fetch('https://example.com/article'),
+        throwsA(
+          isA<Exception>().having(
+            (error) => error.toString(),
+            'message',
+            contains('Too many redirects'),
+          ),
+        ),
+      );
+      expect(requests, 6);
+    });
+
+    for (final contentType in ['application/json', 'application/pdf']) {
+      test('rejects $contentType responses', () async {
+        final client = MockClient(
+          (_) async => http.Response(
+            'not HTML',
+            200,
+            headers: {'content-type': contentType},
+          ),
+        );
+        addTearDown(client.close);
+
+        await expectLater(
+          HtmlFetcher(
+            client: client,
+            lookupHost: _publicLookup,
+          ).fetch('https://example.com/article'),
+          throwsA(
+            isA<Exception>().having(
+              (error) => error.toString(),
+              'message',
+              contains('URL did not return HTML content.'),
+            ),
+          ),
+        );
+      });
+    }
+
+    test('times out when the HTTP response takes too long', () async {
+      final client = MockClient((_) async {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        return http.Response(
+          '<html><body>Article</body></html>',
+          200,
+          headers: {'content-type': 'text/html'},
+        );
+      });
+      addTearDown(client.close);
+
+      await expectLater(
+        HtmlFetcher(
+          client: client,
+          lookupHost: _publicLookup,
+          timeout: const Duration(milliseconds: 5),
+        ).fetch('https://example.com/article'),
+        throwsA(isA<TimeoutException>()),
+      );
+    });
   });
+
+  group('SmartFetcher fallback', () {
+    test('uses WebView when the HTTP fetch fails', () async {
+      var webViewCalled = false;
+      final fetcher = SmartFetcher(
+        htmlFetch: (_) async => throw Exception('HTTP fetch failed'),
+        webViewFetch: (_) async {
+          webViewCalled = true;
+          return 'WebView content';
+        },
+      );
+
+      expect(
+        await fetcher.fetch('https://example.com/article'),
+        'WebView content',
+      );
+      expect(webViewCalled, isTrue);
+    });
+
+    test('uses WebView when extracted content is too short', () async {
+      var webViewCalled = false;
+      final fetcher = SmartFetcher(
+        htmlFetch: (_) async =>
+            '<html><body><p>${'article text ' * 15}</p></body></html>',
+        webViewFetch: (_) async {
+          webViewCalled = true;
+          return 'Rendered content';
+        },
+      );
+
+      expect(
+        await fetcher.fetch('https://example.com/article'),
+        'Rendered content',
+      );
+      expect(webViewCalled, isTrue);
+    });
+  });
+}
+
+Future<List<InternetAddress>> _publicLookup(String host) async {
+  expect(host, 'example.com');
+  return [InternetAddress.tryParse('93.184.216.34')!];
 }

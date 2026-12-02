@@ -1,11 +1,20 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
 class HtmlFetcher {
-  HtmlFetcher({http.Client? client}) : _client = client;
+  HtmlFetcher({
+    http.Client? client,
+    Future<List<InternetAddress>> Function(String host)? lookupHost,
+    Duration timeout = const Duration(seconds: 20),
+  }) : _client = client,
+       _lookupHost = lookupHost ?? ((host) => InternetAddress.lookup(host)),
+       _timeout = timeout;
 
   final http.Client? _client;
+  final Future<List<InternetAddress>> Function(String host) _lookupHost;
+  final Duration _timeout;
 
   static Uri validateUrl(String url) {
     final trimmedUrl = url.trim();
@@ -113,19 +122,51 @@ class HtmlFetcher {
     if (bytes[0] == 0x20 && bytes[1] == 0x02) {
       return _isNonPublicIpv4(bytes.sublist(2, 6));
     }
-    return false;
+    return (bytes[0] & 0xe0) != 0x20;
   }
 
   static bool _isNonPublicIpv4(List<int> address) {
     final first = address[0];
     final second = address[1];
+    final third = address[2];
     return first == 0 ||
         first == 10 ||
         first == 127 ||
         (first == 100 && second >= 64 && second <= 127) ||
         (first == 169 && second == 254) ||
         (first == 172 && second >= 16 && second <= 31) ||
-        (first == 192 && second == 168);
+        (first == 192 &&
+            ((second == 0 && third == 0) ||
+                (second == 0 && third == 2) ||
+                second == 168 ||
+                (second == 88 && third == 99))) ||
+        (first == 198 &&
+            (second == 18 ||
+                second == 19 ||
+                (second == 51 && third == 100))) ||
+        (first == 203 && second == 0 && third == 113) ||
+        first >= 224;
+  }
+
+  static Future<void> validatePublicHost(
+    String host, {
+    Future<List<InternetAddress>> Function(String host)? lookupHost,
+  }) async {
+    if (InternetAddress.tryParse(host) != null) return;
+    final resolveHost =
+        lookupHost ?? ((host) => InternetAddress.lookup(host));
+    final addresses = await resolveHost(host);
+    if (addresses.isEmpty || addresses.any(_isNonPublicResolvedAddress)) {
+      throw ArgumentError(
+        'URL host must resolve only to public IP addresses.',
+      );
+    }
+  }
+
+  static bool _isNonPublicResolvedAddress(InternetAddress address) {
+    final bytes = address.rawAddress;
+    if (bytes.length == 4) return _isNonPublicIpv4(bytes);
+    return _isNonPublicIpAddress(address.address);
   }
 
   Future<String> fetch(String url) async {
@@ -134,7 +175,7 @@ class HtmlFetcher {
     final client = _client ?? http.Client();
     final stopwatch = Stopwatch()..start();
     Duration remainingTimeout() {
-      final remaining = const Duration(seconds: 20) - stopwatch.elapsed;
+      final remaining = _timeout - stopwatch.elapsed;
       if (remaining.inMicroseconds <= 0) {
         throw TimeoutException('Timed out fetching URL.');
       }
@@ -143,6 +184,8 @@ class HtmlFetcher {
 
     try {
       for (var redirects = 0; ; redirects++) {
+        await validatePublicHost(uri.host, lookupHost: _lookupHost)
+            .timeout(remainingTimeout());
         final request = http.Request('GET', uri)
           ..followRedirects = false
           ..headers.addAll({
