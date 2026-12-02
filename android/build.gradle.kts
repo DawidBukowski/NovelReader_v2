@@ -31,13 +31,18 @@ subprojects {
             }
         }
     }
-    project.afterEvaluate {
-        if (project.plugins.hasPlugin("com.android.library")) {
-            project.extensions.configure<com.android.build.gradle.LibraryExtension> {
+    val ensureMinCompileSdk = Action<Project> { subproject ->
+        if (subproject.plugins.hasPlugin("com.android.library")) {
+            subproject.extensions.configure<com.android.build.gradle.LibraryExtension> {
                 if ((compileSdk ?: 0) < 34) {
                     compileSdk = 34
                 }
             }
         }
+    }
+    if (project.state.executed) {
+        ensureMinCompileSdk.execute(project)
+    } else {
+        project.afterEvaluate(ensureMinCompileSdk)
     }
 }
