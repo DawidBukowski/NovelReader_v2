@@ -43,3 +43,11 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Local environment, logs, build artifacts, and large voice models
+.venv/
+logs/
+**/build/
+*.onnx
+*.onnx.bak
+
