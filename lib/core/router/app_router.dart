@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
 
 import '../../features/library/presentation/screens/library_screen.dart';
 import '../../features/tts_player/presentation/screens/player_screen.dart';
@@ -35,6 +36,7 @@ GoRouter appRouter(AppRouterRef ref) {
   return GoRouter(
     initialLocation: AppRoutes.library,
     debugLogDiagnostics: false, // flip to true while debugging navigation
+    observers: [SentryNavigatorObserver()],
     routes: [
       // ── Library (home) ────────────────────────────────────────────────────
       GoRoute(

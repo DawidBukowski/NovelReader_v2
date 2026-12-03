@@ -18,66 +18,56 @@ class SmartFetcher {
   final Future<String> Function(String url) _webViewFetch;
 
   Future<String> fetch(String url) async {
-    final transaction = Sentry.startTransaction(
+    final tx = Sentry.startTransaction(
       'web_scraper.fetch',
       'task',
       bindToScope: true,
     );
     final uri = Uri.tryParse(url);
     if (uri != null && uri.host.isNotEmpty) {
-      transaction.setData('url.host', uri.host);
+      tx.setData('url.host', uri.host);
     }
 
     try {
-      final httpSpan = transaction.startChild(
-        'http.fetch',
-        description: 'HtmlFetcher',
-      );
+      final httpSpan = tx.startChild('http.fetch', description: 'HtmlFetcher');
       try {
-        final html = await _htmlFetch(url);
+        final html = await HtmlFetcher().fetch(url);
         final (_, body) = ReadabilityParser().parse(html);
         httpSpan.setData('body.length', body.length);
-        // Below 300 characters, content is likely a JS-rendered page shell.
+        // 300-char threshold: below this the content is likely a shell page
+        // with no real article text (e.g. a JS-only SPA or a bot-detection wall).
         if (body.length >= 300) {
           await httpSpan.finish(status: const SpanStatus.ok());
-          await transaction.finish(status: const SpanStatus.ok());
+          await tx.finish(status: const SpanStatus.ok());
           return html;
         }
         await httpSpan.finish(status: const SpanStatus.ok());
-      } on ArgumentError catch (error) {
-        httpSpan.throwable = error;
+      } catch (e) {
+        httpSpan.throwable = e;
         await httpSpan.finish(status: const SpanStatus.internalError());
-        rethrow;
-      } catch (error) {
-        httpSpan.throwable = error;
-        await httpSpan.finish(status: const SpanStatus.internalError());
-        Sentry.addBreadcrumb(
-          Breadcrumb(
-            category: 'web_scraper',
-            message: 'HTTP fetch fell back to WebView',
-            level: SentryLevel.info,
-            data: {'host': uri?.host},
-          ),
-        );
+        Sentry.addBreadcrumb(Breadcrumb(
+          category: 'web_scraper',
+          message: 'HTTP fetch fell back to WebView',
+          level: SentryLevel.info,
+          data: {'host': uri?.host},
+        ));
       }
 
-      final webViewSpan = transaction.startChild(
-        'webview.fetch',
-        description: 'WebViewFetcher',
-      );
+      final webviewSpan =
+          tx.startChild('webview.fetch', description: 'WebViewFetcher');
       try {
-        final html = await _webViewFetch(url);
-        await webViewSpan.finish(status: const SpanStatus.ok());
-        await transaction.finish(status: const SpanStatus.ok());
+        final html = await WebViewFetcher().fetch(url);
+        await webviewSpan.finish(status: const SpanStatus.ok());
+        await tx.finish(status: const SpanStatus.ok());
         return html;
-      } catch (error) {
-        webViewSpan.throwable = error;
-        await webViewSpan.finish(status: const SpanStatus.internalError());
+      } catch (e) {
+        webviewSpan.throwable = e;
+        await webviewSpan.finish(status: const SpanStatus.internalError());
         rethrow;
       }
-    } catch (error) {
-      transaction.throwable = error;
-      await transaction.finish(status: const SpanStatus.internalError());
+    } catch (e) {
+      tx.throwable = e;
+      await tx.finish(status: const SpanStatus.internalError());
       rethrow;
     }
   }
