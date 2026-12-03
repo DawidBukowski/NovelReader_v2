@@ -8,6 +8,15 @@ import 'webview_fetcher.dart';
 /// HTTP response has too little extractable content (JS-rendered pages) or
 /// when the server rejects the plain HTTP request outright.
 class SmartFetcher {
+  SmartFetcher({
+    Future<String> Function(String url)? htmlFetch,
+    Future<String> Function(String url)? webViewFetch,
+  }) : _htmlFetch = htmlFetch ?? HtmlFetcher().fetch,
+       _webViewFetch = webViewFetch ?? WebViewFetcher().fetch;
+
+  final Future<String> Function(String url) _htmlFetch;
+  final Future<String> Function(String url) _webViewFetch;
+
   Future<String> fetch(String url) async {
     final tx = Sentry.startTransaction(
       'web_scraper.fetch',
