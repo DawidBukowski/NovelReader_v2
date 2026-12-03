@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
+import 'package:sentry_flutter/sentry_flutter.dart';
 
 class HtmlFetcher {
   HtmlFetcher({
@@ -172,7 +173,10 @@ class HtmlFetcher {
   Future<String> fetch(String url) async {
     var uri = validateUrl(url);
     late http.Response response;
-    final client = _client ?? http.Client();
+    final ownsClient = _client == null;
+    final http.Client client = ownsClient
+        ? SentryHttpClient(client: http.Client())
+        : _client!;
     final stopwatch = Stopwatch()..start();
     Duration remainingTimeout() {
       final remaining = _timeout - stopwatch.elapsed;
@@ -230,7 +234,7 @@ class HtmlFetcher {
 
       return response.body;
     } finally {
-      if (_client == null) client.close();
+      if (ownsClient) client.close();
     }
   }
 }
