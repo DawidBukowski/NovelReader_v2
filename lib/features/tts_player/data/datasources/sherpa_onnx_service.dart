@@ -7,6 +7,7 @@ import 'dart:isolate';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter/foundation.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
 
 import '../../domain/entities/voice_model.dart';
 import 'isolate_messages.dart';
@@ -60,7 +61,18 @@ class SherpaOnnxService {
     assert(voice.status == VoiceStatus.local);
     assert(voice.onnxModelPath != null && voice.configJsonPath != null);
 
-    await dispose();
+    final tx = Sentry.startTransaction('tts.initialise', 'tts.init');
+    tx.setData('voice.id', voice.id);
+    tx.setData('voice.architecture', voice.architecture.name);
+    Sentry.addBreadcrumb(Breadcrumb(
+      category: 'tts',
+      message: 'Initialising TTS voice',
+      level: SentryLevel.info,
+      data: {'voiceId': voice.id, 'architecture': voice.architecture.name},
+    ));
+
+    try {
+      await dispose();
 
     _receivePort = ReceivePort();
     final completer = Completer<SendPort>();
@@ -103,6 +115,15 @@ class SherpaOnnxService {
 
         case IsolateMessage.kSegmentError:
           debugPrint('[TTS] isolate error segment=${msg['segmentIndex']} error=${msg['error']}');
+          Sentry.addBreadcrumb(Breadcrumb(
+            category: 'tts',
+            message: 'TTS segment synthesis error',
+            level: SentryLevel.error,
+            data: {
+              'segmentIndex': msg['segmentIndex'],
+              'error': msg['error'],
+            },
+          ));
           _errorController.add(SynthesisError(
             segmentIndex: msg['segmentIndex'] as int,
             message: msg['error'] as String,
@@ -116,8 +137,14 @@ class SherpaOnnxService {
       debugName: 'SherpaOnnxSynthesisIsolate',
     );
 
-    _isolateSendPort = await completer.future;
-    _isInitialised = true;
+      _isolateSendPort = await completer.future;
+      _isInitialised = true;
+      await tx.finish(status: const SpanStatus.ok());
+    } catch (e) {
+      tx.throwable = e;
+      await tx.finish(status: const SpanStatus.internalError());
+      rethrow;
+    }
   }
 
   // ── Synthesis ──────────────────────────────────────────────────────────────

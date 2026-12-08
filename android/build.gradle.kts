@@ -31,4 +31,20 @@ subprojects {
             }
         }
     }
+    fun ensureMinCompileSdk(subproject: Project) {
+        if (subproject.plugins.hasPlugin("com.android.library")) {
+            subproject.extensions.configure<com.android.build.gradle.LibraryExtension> {
+                if ((compileSdk ?: 0) < 34) {
+                    compileSdk = 34
+                }
+            }
+        }
+    }
+    if (project.state.executed) {
+        ensureMinCompileSdk(project)
+    } else {
+        project.afterEvaluate {
+            ensureMinCompileSdk(this)
+        }
+    }
 }

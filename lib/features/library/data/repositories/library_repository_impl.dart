@@ -1,6 +1,7 @@
 // lib/features/library/data/repositories/library_repository_impl.dart
 
 import 'package:isar/isar.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
 
 import '../../domain/entities/saved_article.dart';
 import '../../domain/repositories/library_repository.dart';
@@ -12,11 +13,23 @@ class LibraryRepositoryImpl implements LibraryRepository {
 
   @override
   Future<List<SavedArticle>> getAllArticles() async {
-    final dtos = await _isar.savedArticleDtos
-        .where()
-        .sortBySavedAtDesc()
-        .findAll();
-    return dtos.map((d) => d.toDomain()).toList();
+    final parentSpan = Sentry.getSpan();
+    final span = parentSpan != null
+        ? parentSpan.startChild('db.query', description: 'getAllArticles')
+        : Sentry.startTransaction('library.getAllArticles', 'db.query');
+    try {
+      final dtos = await _isar.savedArticleDtos
+          .where()
+          .sortBySavedAtDesc()
+          .findAll();
+      span.setData('article.count', dtos.length);
+      await span.finish(status: const SpanStatus.ok());
+      return dtos.map((d) => d.toDomain()).toList();
+    } catch (e) {
+      span.throwable = e;
+      await span.finish(status: const SpanStatus.internalError());
+      rethrow;
+    }
   }
 
   @override

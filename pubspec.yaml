@@ -64,6 +64,7 @@ dependencies:
   intl: ^0.19.0                     # Date/time formatting in library view
   flutter_slidable: ^3.1.0          # Swipe-to-delete in library list
   cached_network_image: ^3.3.1      # Voice avatar / cover thumbnails
+  sentry_flutter: ^8.14.2
 
 # ─────────────────────────────────────────────────────────────
 # DEV DEPENDENCIES
@@ -81,6 +82,7 @@ dev_dependencies:
 
   # ── Linting ────────────────────────────────────────────────
   flutter_lints: ^4.0.0
+  sentry_dart_plugin: ^3.6.0
 
 # ─────────────────────────────────────────────────────────────
 # FLUTTER CONFIG
@@ -95,3 +97,13 @@ flutter:
     - assets/images/
     - assets/icons/
     # Remote voice catalogue JSON is fetched at runtime, NOT bundled.
+
+# ─────────────────────────────────────────────────────────────
+# SENTRY DEBUG SYMBOLS CONFIG
+# ─────────────────────────────────────────────────────────────
+sentry:
+  url: https://de.sentry.io/
+  project: open-reader
+  org: dawidbukowski
+  upload_debug_symbols: true
+  upload_sources: true
