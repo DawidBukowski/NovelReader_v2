@@ -31,7 +31,7 @@ class SmartFetcher {
     try {
       final httpSpan = tx.startChild('http.fetch', description: 'HtmlFetcher');
       try {
-        final html = await HtmlFetcher().fetch(url);
+        final html = await _htmlFetch(url);
         final (_, body) = ReadabilityParser().parse(html);
         httpSpan.setData('body.length', body.length);
         // 300-char threshold: below this the content is likely a shell page
@@ -56,7 +56,7 @@ class SmartFetcher {
       final webviewSpan =
           tx.startChild('webview.fetch', description: 'WebViewFetcher');
       try {
-        final html = await WebViewFetcher().fetch(url);
+        final html = await _webViewFetch(url);
         await webviewSpan.finish(status: const SpanStatus.ok());
         await tx.finish(status: const SpanStatus.ok());
         return html;
